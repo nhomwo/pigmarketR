@@ -5,6 +5,6 @@ bibentry(
   title   = "pigmarketR: Swine Finishing Market Weight Optimization and Split Marketing Analysis",
   author  = person(given = "Nitipong", family = "Homwong"),
   year    = "2026",
-  note    = "R package version 0.2.1",
+  note    = "R package version 0.3.0",
   url     = "https://github.com/nhomwo/pigmarketR"
 )

@@ -1,7 +1,7 @@
 Package: pigmarketR
 Title: Swine Finishing Market Weight Optimization and Split Marketing
         Analysis
-Version: 0.2.1
+Version: 0.3.0
 Authors@R: c(
     person("Nitipong","Homwong", email="nitipong.h@ku.ac.th", role=c("aut","cre"),
 	comment=c(ORCID="0000-0002-3684-1026"))
@@ -22,6 +22,6 @@ Imports: S7, readxl, dplyr, tidyr, ggplot2, openxlsx, scales, stats,
         graphics, utils
 Suggests: patchwork, testthat (>= 3.0.0)
 Config/testthat/edition: 3
-Packaged: 2026-12-13 05:21:02 UTC; N_Homwong
+Packaged: 2026-12-13 08:18:38 UTC; N_Homwong
 NeedsCompilation: no
 Depends: R (>= 4.1.0)

@@ -6,12 +6,13 @@ plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
 
 .validate_positive_grid <- function(vec, arg_name) {
   if (!is.numeric(vec) || length(vec) == 0 || any(is.na(vec)) || any(vec <= 0)) {
-    stop(sprintf("'%s' ต้องเป็นเวกเตอร์ตัวเลขที่มากกว่า 0 และไม่มีค่า NA", arg_name), call. = FALSE)
+    stop(sprintf("'%s' must be a positive numeric vector with no NA values.", arg_name), call. = FALSE)
   }
   sort(unique(as.numeric(vec)))
 }
 
-.run_single_sensitivity <- function(x, system, feed_prices, pig_prices) {
+.run_single_sensitivity <- function(x, system, feed_prices, pig_prices, lang = NULL) {
+  lang       <- .resolve_lang(lang, x@lang)
   base_feed  <- if (system == "carcass") x@carcass$feed_price else x@finisher_farm$feed_price
   base_price <- if (system == "carcass") x@carcass$carcass_base_price else x@finisher_farm$base_live_price
 
@@ -48,7 +49,7 @@ plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
       car_list$carcass_base_price <- pp
       mod_input@carcass <- car_list
 
-      res <- analyze_market(mod_input)
+      res <- analyze_market(mod_input, lang = lang)
       opt_wt    <- res@carcass_opt$optimum_weight
       inc_moffc <- res@carcass_opt$inc_moffc
       gross_val <- res@carcass_moffc$gross_value[res@carcass_moffc$live_wt == opt_wt]
@@ -58,7 +59,7 @@ plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
       fin_list$base_live_price <- pp
       mod_input@finisher_farm <- fin_list
 
-      res <- analyze_market(mod_input)
+      res <- analyze_market(mod_input, lang = lang)
       opt_wt    <- res@live_opt$optimum_weight
       inc_moffc <- res@live_opt$inc_moffc
       gross_val <- res@live_moffc$gross_revenue[res@live_moffc$live_wt == opt_wt]
@@ -90,7 +91,8 @@ plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
     base_feed   = base_feed,
     base_price  = base_price,
     grid_result = grid_df,
-    opt_matrix  = opt_mat
+    opt_matrix  = opt_mat,
+    lang        = lang
   )
 }
 
@@ -100,28 +102,33 @@ S7::method(run_sensitivity, PigMarketInput) <- function(
     feed_prices = NULL,
     carcass_base_prices = NULL,
     base_live_prices = NULL,
-    pig_prices = NULL
+    pig_prices = NULL,
+    lang = NULL
 ) {
   system <- match.arg(system)
+  lang   <- .resolve_lang(lang, x@lang)
 
   if (system == "both") {
     sens_car <- .run_single_sensitivity(
       x,
       system      = "carcass",
       feed_prices = feed_prices,
-      pig_prices  = carcass_base_prices
+      pig_prices  = carcass_base_prices,
+      lang        = lang
     )
     sens_live <- .run_single_sensitivity(
       x,
       system      = "live",
       feed_prices = feed_prices,
-      pig_prices  = base_live_prices
+      pig_prices  = base_live_prices,
+      lang        = lang
     )
     used_feed <- sort(unique(sens_car@grid_result$feed_price))
     return(PigDualSensitivityAnalysis(
       carcass     = sens_car,
       live        = sens_live,
-      feed_prices = used_feed
+      feed_prices = used_feed,
+      lang        = lang
     ))
   }
 
@@ -135,7 +142,8 @@ S7::method(run_sensitivity, PigMarketInput) <- function(
     x,
     system      = system,
     feed_prices = feed_prices,
-    pig_prices  = selected_prices
+    pig_prices  = selected_prices,
+    lang        = lang
   )
 }
 
@@ -145,7 +153,8 @@ S7::method(run_sensitivity, PigMarketAnalysis) <- function(
     feed_prices = NULL,
     carcass_base_prices = NULL,
     base_live_prices = NULL,
-    pig_prices = NULL
+    pig_prices = NULL,
+    lang = NULL
 ) {
   run_sensitivity(
     x@input,
@@ -153,7 +162,8 @@ S7::method(run_sensitivity, PigMarketAnalysis) <- function(
     feed_prices         = feed_prices,
     carcass_base_prices = carcass_base_prices,
     base_live_prices    = base_live_prices,
-    pig_prices          = pig_prices
+    pig_prices          = pig_prices,
+    lang                = .resolve_lang(lang, x@lang)
   )
 }
 
@@ -161,14 +171,10 @@ S7::method(run_sensitivity, PigMarketAnalysis) <- function(
 # print methods
 # -----------------------------------------------------------------------------
 S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
-  sys_lbl <- if (x@system == "carcass") {
-    "ระบบซาก — ราคาซากพื้นฐาน (Carcass Base Price: บาท/กก.ซาก)"
-  } else {
-    "ระบบขายมีชีวิตหน้าฟาร์ม — ราคาสุกรมีชีวิตฐาน (ช่วงน้ำหนักเป้าหมาย: บาท/กก.)"
-  }
-  cat(sprintf("=== การวิเคราะห์ความไว: น้ำหนักส่งตลาดเหมาะสม (กก.) — %s ===\n", sys_lbl))
-  cat(sprintf("ค่าฐานปัจจุบัน: ราคาสุกร = %.2f | ราคาอาหาร = %.2f บาท/กก.\n\n",
-              x@base_price, x@base_feed))
+  tr <- .i18n(x@lang)
+  sys_lbl <- if (x@system == "carcass") tr$sens_car_sys else tr$sens_live_sys
+  cat(sprintf(tr$sens_print_hdr, sys_lbl))
+  cat(sprintf(tr$sens_print_sub, x@base_price, x@base_feed))
   print(x@opt_matrix, row.names = FALSE)
   invisible(x)
 }
@@ -183,39 +189,33 @@ S7::method(print, PigDualSensitivityAnalysis) <- function(x, ...) {
 # -----------------------------------------------------------------------------
 # plot_sensitivity methods
 # -----------------------------------------------------------------------------
-S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family = "sans") {
+S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family = "sans", lang = NULL) {
+  lang <- .resolve_lang(lang, x@lang)
+  tr   <- .i18n(lang)
+
   df <- x@grid_result |>
     dplyr::mutate(
       feed_f = factor(sprintf("%.2f", feed_price), levels = sprintf("%.2f", sort(unique(feed_price)))),
       pig_f  = factor(sprintf("%.0f", pig_price),  levels = sprintf("%.0f", sort(unique(pig_price)))),
-      label  = sprintf("%.0f กก.\n(%+.0f ฿)", optimum_weight, inc_moffc)
+      label  = sprintf(tr$sens_cell, optimum_weight, inc_moffc)
     )
 
   base_cell <- df[df$is_baseline, , drop = FALSE]
-  y_lab <- if (x@system == "carcass") {
-    "ราคาซากพื้นฐาน (Carcass Base Price: บาท/กก.ซาก)"
-  } else {
-    "ราคาสุกรมีชีวิตหน้าฟาร์มฐาน (ช่วงน้ำหนักเป้าหมาย: บาท/กก.)"
-  }
-  title_lbl <- if (x@system == "carcass") {
-    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายซาก"
-  } else {
-    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายสุกรมีชีวิตหน้าฟาร์ม"
-  }
+  y_lab     <- if (x@system == "carcass") tr$sens_car_sys else tr$sens_live_sys
+  title_lbl <- if (x@system == "carcass") tr$sens_car_ttl else tr$sens_live_ttl
 
   p <- ggplot2::ggplot(df, ggplot2::aes(x = feed_f, y = pig_f, fill = optimum_weight)) +
     ggplot2::geom_tile(color = "white", linewidth = 0.8) +
     ggplot2::geom_text(ggplot2::aes(label = label), size = 3.4, fontface = "bold", family = base_family) +
     ggplot2::scale_fill_gradient(
       low = "#FEE08B", high = "#1A9850",
-      name = "น้ำหนักเหมาะสม (กก.)"
+      name = tr$sens_fill
     ) +
     ggplot2::labs(
       title    = title_lbl,
-      subtitle = sprintf("กรอบสีดำ = ค่าฐานปัจจุบัน (ราคาสุกร %.0f บาท | อาหาร %.2f บาท/กก.) | ตัวเลขในวงเล็บคือ Inc. MOFFC",
-                         x@base_price, x@base_feed),
-      x = "ราคาอาหารระยะขุนปลาย (บาท/กก.)",
-      y = y_lab
+      subtitle = sprintf(tr$sens_sub, x@base_price, x@base_feed),
+      x        = tr$sens_x,
+      y        = y_lab
     ) +
     .pig_theme(base_family) +
     ggplot2::theme(legend.position = "right")
@@ -229,9 +229,10 @@ S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family 
   p
 }
 
-S7::method(plot_sensitivity, PigDualSensitivityAnalysis) <- function(x, base_family = "sans") {
-  p_car  <- plot_sensitivity(x@carcass, base_family = base_family)
-  p_live <- plot_sensitivity(x@live, base_family = base_family)
+S7::method(plot_sensitivity, PigDualSensitivityAnalysis) <- function(x, base_family = "sans", lang = NULL) {
+  lang   <- .resolve_lang(lang, x@lang)
+  p_car  <- plot_sensitivity(x@carcass, base_family = base_family, lang = lang)
+  p_live <- plot_sensitivity(x@live, base_family = base_family, lang = lang)
   if (requireNamespace("patchwork", quietly = TRUE)) {
     patchwork::wrap_plots(p_car, p_live, ncol = 1)
   } else {
@@ -242,7 +243,8 @@ S7::method(plot_sensitivity, PigDualSensitivityAnalysis) <- function(x, base_fam
 # -----------------------------------------------------------------------------
 # export_excel methods
 # -----------------------------------------------------------------------------
-S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_family = "sans") {
+S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_family = "sans", lang = NULL) {
+  lang <- .resolve_lang(lang, x@lang)
   wb <- openxlsx::createWorkbook()
   hdr_style <- openxlsx::createStyle(
     fontColour = "#FFFFFF", fgFill = "#1F4E78",
@@ -253,7 +255,7 @@ S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_famil
   openxlsx::writeData(wb, "Sensitivity_Matrix", x@opt_matrix, startRow = 2, headerStyle = hdr_style)
 
   tmp_png <- tempfile(fileext = ".png")
-  ggplot2::ggsave(tmp_png, plot = plot_sensitivity(x, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  ggplot2::ggsave(tmp_png, plot = plot_sensitivity(x, base_family, lang = lang), width = 7.5, height = 4.8, dpi = 150, bg = "white")
   openxlsx::insertImage(wb, "Sensitivity_Matrix", tmp_png, startCol = 1, startRow = nrow(x@opt_matrix) + 5, width = 7.5, height = 4.8)
 
   openxlsx::addWorksheet(wb, "Sensitivity_Detail")
@@ -263,7 +265,8 @@ S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_famil
   invisible(path)
 }
 
-S7::method(export_excel, PigDualSensitivityAnalysis) <- function(x, path, base_family = "sans") {
+S7::method(export_excel, PigDualSensitivityAnalysis) <- function(x, path, base_family = "sans", lang = NULL) {
+  lang <- .resolve_lang(lang, x@lang)
   wb <- openxlsx::createWorkbook()
   hdr_style <- openxlsx::createStyle(
     fontColour = "#FFFFFF", fgFill = "#1F4E78",
@@ -274,7 +277,7 @@ S7::method(export_excel, PigDualSensitivityAnalysis) <- function(x, path, base_f
   openxlsx::addWorksheet(wb, "Carcass_Matrix")
   openxlsx::writeData(wb, "Carcass_Matrix", x@carcass@opt_matrix, startRow = 2, headerStyle = hdr_style)
   tmp_car <- tempfile(fileext = ".png")
-  ggplot2::ggsave(tmp_car, plot = plot_sensitivity(x@carcass, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  ggplot2::ggsave(tmp_car, plot = plot_sensitivity(x@carcass, base_family, lang = lang), width = 7.5, height = 4.8, dpi = 150, bg = "white")
   openxlsx::insertImage(wb, "Carcass_Matrix", tmp_car, startCol = 1, startRow = nrow(x@carcass@opt_matrix) + 5, width = 7.5, height = 4.8)
 
   openxlsx::addWorksheet(wb, "Carcass_Detail")
@@ -284,7 +287,7 @@ S7::method(export_excel, PigDualSensitivityAnalysis) <- function(x, path, base_f
   openxlsx::addWorksheet(wb, "Live_Matrix")
   openxlsx::writeData(wb, "Live_Matrix", x@live@opt_matrix, startRow = 2, headerStyle = hdr_style)
   tmp_live <- tempfile(fileext = ".png")
-  ggplot2::ggsave(tmp_live, plot = plot_sensitivity(x@live, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  ggplot2::ggsave(tmp_live, plot = plot_sensitivity(x@live, base_family, lang = lang), width = 7.5, height = 4.8, dpi = 150, bg = "white")
   openxlsx::insertImage(wb, "Live_Matrix", tmp_live, startCol = 1, startRow = nrow(x@live@opt_matrix) + 5, width = 7.5, height = 4.8)
 
   openxlsx::addWorksheet(wb, "Live_Detail")

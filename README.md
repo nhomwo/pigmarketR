@@ -1,40 +1,46 @@
 # pigmarketR
 
-R Package ที่พัฒนาด้วยระบบ OOP สมัยใหม่ **S7** สำหรับวิเคราะห์น้ำหนักส่งตลาดสุกรขุนที่เหมาะสมที่สุด (MOFFC ทั้งระบบซากและขายมีชีวิต), สถิติการสุ่มชั่ง 75 ตัว, พยากรณ์ช่วงน้ำหนักด้วย Normal Distribution (`NORM.DIST`), การวิเคราะห์ความไว 2 มิติ (Sensitivity Analysis), สร้างกราฟด้วย **ggplot2** และส่งออกเป็นไฟล์ Excel 5 แท็บ
+An **S7** object-oriented R package for finishing swine market weight optimization (carcass-based and farm-gate live-weight MOFFC), 75-pig barn weight sampling statistics, normal-distribution split marketing forecasts (`NORM.DIST`), 2D feed-by-pig price sensitivity analysis, `ggplot2` visualization, and automated Excel reporting — with full **Thai (`"th"`) and English (`"en"`)** input and output support.
 
-## การติดตั้ง
+## Installation
 
 ```r
-install.packages("pigmarketR-v4.tar.gz", repos = NULL, type = "source")
+# Install from source archive
+install.packages("pigmarketR-v5.tar.gz", repos = NULL, type = "source")
+
+# Or install directly from GitHub
+pak::pak("nhomwo/pigmarketR")
 ```
 
-## ตัวอย่างการใช้งาน (ใช้ไฟล์ตัวอย่างใน `inst/extdata/`)
+## Bilingual Quick Start (Thai & English)
 
 ```r
 library(pigmarketR)
 
-# ดูคู่มือการใช้งานฟังก์ชัน (จากโฟลเดอร์ man/)
-?read_pig_input
-?analyze_market
-?run_sensitivity
+# 1. Auto-detect language from Excel workbook (Thai or English)
+th_file <- system.file("extdata", "sample_pig_input.xlsx", package = "pigmarketR")
+en_file <- system.file("extdata", "sample_pig_input_en.xlsx", package = "pigmarketR")
 
-# อ่านไฟล์ตัวอย่างที่แนบมากับแพ็กเกจ (inst/extdata/sample_pig_input.xlsx)
-sample_file <- system.file("extdata", "sample_pig_input.xlsx", package = "pigmarketR")
-inp <- read_pig_input(sample_file)
+inp_th <- read_pig_input(th_file)   # auto-detected: lang = "th"
+inp_en <- read_pig_input(en_file)   # auto-detected: lang = "en"
 
-# รันการวิเคราะห์หลักทั้งหมด
-res <- analyze_market(inp)
-print(res)
-summary(res)
+# 2. Run core analysis (inherits workbook language or override via `lang`)
+res_th <- analyze_market(inp_th)
+res_en <- analyze_market(inp_en)    # or analyze_market(inp_th, lang = "en")
+print(res_en)
+summary(res_en)
 
-# สร้างกราฟ ggplot2
-plot(res, type = "dashboard", base_family = "Sarabun")
+# 3. Generate ggplot2 figures (switch language on the fly)
+plot(res_th, type = "dashboard", base_family = "Sarabun")
+plot(res_th, type = "dashboard", lang = "en")
 
-# ส่งออกไฟล์ Excel 5 แท็บพร้อมกราฟ
-export_excel(res, "output_การตลาดสุกรขุน_R.xlsx", base_family = "Sarabun")
+# 4. Export 5-sheet Excel reports with embedded charts
+export_excel(res_th, "output_pigmarketR_th.xlsx", base_family = "Sarabun")
+export_excel(res_en, "output_pigmarketR_en.xlsx", lang = "en")
 
-# วิเคราะห์ความไว (Sensitivity Analysis)
-sens_carcass <- run_sensitivity(res, system = "carcass")
-print(sens_carcass)
-plot_sensitivity(sens_carcass, base_family = "Sarabun")
+# 5. Two-dimensional sensitivity analysis for both systems
+sens_both <- run_sensitivity(res_en, system = "both", lang = "en")
+print(sens_both)
+plot_sensitivity(sens_both, lang = "en")
+export_excel(sens_both, "sensitivity_both_en.xlsx", lang = "en")
 ```

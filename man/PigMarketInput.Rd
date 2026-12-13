@@ -7,6 +7,8 @@
 S7 classes representing input data (\code{PigMarketInput}), full market
 optimization and split-marketing results (\code{PigMarketAnalysis}), and
 two-dimensional price/feed sensitivity analysis (\code{PigSensitivityAnalysis}).
+All classes include a \code{lang} property supporting Thai (\code{"th"}) and
+English (\code{"en"}) outputs.
 }
 \usage{
 PigMarketInput(
@@ -16,7 +18,8 @@ PigMarketInput(
   carcass = S7::class_missing,
   premium_coef = c(a = -0.015, b = 3.6, c = -212.5),
   house = S7::class_missing,
-  finisher_farm = S7::class_missing
+  finisher_farm = S7::class_missing,
+  lang = "th"
 )
 
 PigMarketAnalysis(
@@ -30,7 +33,8 @@ PigMarketAnalysis(
   split_plan = S7::class_missing,
   live_moffc = S7::class_missing,
   live_opt = S7::class_missing,
-  dashboard = S7::class_missing
+  dashboard = S7::class_missing,
+  lang = "th"
 )
 
 PigSensitivityAnalysis(
@@ -38,7 +42,8 @@ PigSensitivityAnalysis(
   base_feed = S7::class_missing,
   base_price = S7::class_missing,
   grid_result = S7::class_missing,
-  opt_matrix = S7::class_missing
+  opt_matrix = S7::class_missing,
+  lang = "th"
 )
 }
 \arguments{
@@ -58,6 +63,7 @@ PigSensitivityAnalysis(
   \item{system}{Character string: \code{"carcass"} or \code{"live"}.}
   \item{base_feed, base_price}{Numeric baseline feed price and pig price.}
   \item{grid_result, opt_matrix}{Long-format and wide-format sensitivity analysis tables.}
+  \item{lang}{Character scalar specifying output language: \code{"th"} (Thai) or \code{"en"} (English).}
 }
 \value{
 An S7 object of class \code{PigMarketInput}, \code{PigMarketAnalysis}, or \code{PigSensitivityAnalysis}.

@@ -11,16 +11,16 @@ analyze_market(x, ...)
 }
 \arguments{
   \item{x}{A \code{\link{PigMarketInput}} object.}
-  \item{...}{Additional arguments passed to S7 methods.}
+  \item{...}{Additional arguments passed to S7 methods, including \code{lang} (\code{"th"} or \code{"en"}; defaults to \code{x@lang}).}
 }
 \value{
 A \code{\link{PigMarketAnalysis}} S7 object.
 }
 \examples{
 \dontrun{
-sample_file <- system.file("extdata", "sample_pig_input.xlsx", package = "pigmarketR")
+sample_file <- system.file("extdata", "sample_pig_input_en.xlsx", package = "pigmarketR")
 inp <- read_pig_input(sample_file)
-res <- analyze_market(inp)
+res <- analyze_market(inp, lang = "en")
 summary(res)
 }
 }

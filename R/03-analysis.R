@@ -1,20 +1,23 @@
 #' @export
 analyze_market <- S7::new_generic("analyze_market", "x")
 
-# helper สำหรับคำแนะนำการตัดสินใจ MOFFC
-.moffc_decision <- function(inc_moffc) {
+# Helper for localized MOFFC decision labels
+.moffc_decision <- function(inc_moffc, tr) {
   ifelse(
-    is.na(inc_moffc), "น้ำหนักฐานเปรียบเทียบ",
+    is.na(inc_moffc), tr$dec_base,
     ifelse(
-      inc_moffc > 30, "เลี้ยงต่อ (กำไรเพิ่ม)",
-      ifelse(inc_moffc >= -30, "จุดเหมาะสมที่สุด (จับขาย)", "หยุดเลี้ยง (ขาดทุนเพิ่ม)")
+      inc_moffc > 30, tr$dec_keep,
+      ifelse(inc_moffc >= -30, tr$dec_opt, tr$dec_stop)
     )
   )
 }
 
-S7::method(analyze_market, PigMarketInput) <- function(x) {
+S7::method(analyze_market, PigMarketInput) <- function(x, lang = NULL) {
+  lang <- .resolve_lang(lang, x@lang)
+  tr   <- .i18n(lang)
+
   # ---------------------------------------------------------------------------
-  # ส่วนที่ 1: 1_MOFFC_ระบบซาก_บาท
+  # Part 1: Carcass-based MOFFC
   # ---------------------------------------------------------------------------
   c_par <- x@carcass
   p_coef <- x@premium_coef
@@ -33,7 +36,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
       inc_facility_cost = (wt_diff / c_par$late_adg) * c_par$facility_cost,
       inc_total_cost    = inc_feed_cost + inc_facility_cost,
       inc_moffc         = inc_revenue - inc_total_cost,
-      decision          = .moffc_decision(inc_moffc)
+      decision          = .moffc_decision(inc_moffc, tr)
     ) |>
     dplyr::select(-wt_diff)
 
@@ -46,7 +49,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
   )
 
   # ---------------------------------------------------------------------------
-  # ส่วนที่ 2: 2_สุ่มชั่ง_75ตัว
+  # Part 2: Barn weight sampling statistics (75 pigs)
   # ---------------------------------------------------------------------------
   w <- x@live_weight$weight_kg
   n_wt      <- length(w)
@@ -59,39 +62,24 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
   range_wt  <- max_wt - min_wt
 
   cv_status <- if (cv_wt <= 0.10) {
-    "ดีเยี่ยม (CV <= 10%)"
+    tr$cv_good
   } else if (cv_wt <= 0.12) {
-    "ปานกลาง (10-12%)"
+    tr$cv_mod
   } else {
-    "ความแปรปรวนสูง (>12%)"
+    tr$cv_high
   }
 
   sampling_detail <- x@live_weight |>
     dplyr::mutate(diff_from_mean = weight_kg - mean_wt)
 
+  stat_interp <- tr$stat_interp
+  stat_interp[5] <- cv_status
+
   sampling_stats <- data.frame(
-    metric = c(
-      "จำนวนสุกรที่ชั่งจริง (Sample Size, n)",
-      "ค่าเฉลี่ยน้ำหนัก (Mean)",
-      "ค่ามัธยฐาน (Median)",
-      "ส่วนเบี่ยงเบนมาตรฐาน (SD)",
-      "สัมประสิทธิ์การแปรผัน (CV%)",
-      "น้ำหนักต่ำสุด (Min)",
-      "น้ำหนักสูงสุด (Max)",
-      "พิสัยความต่าง (Range = Max - Min)"
-    ),
-    value = c(n_wt, mean_wt, median_wt, sd_wt, cv_wt, min_wt, max_wt, range_wt),
-    unit  = c("ตัว", "กก.", "กก.", "กก.", "%", "กก.", "กก.", "กก."),
-    interpretation = c(
-      "มาตรฐานขั้นต่ำ 75 ตัว",
-      "ใช้เป็นค่ากลางของโรงเรือน",
-      "ใกล้เคียง Mean = กระจายสมมาตร",
-      "ความกระจายตัวของน้ำหนักในเล้า",
-      cv_status,
-      "ตัวที่เบาที่สุดในการสุ่ม",
-      "ตัวที่หนักที่สุดในการสุ่ม",
-      "ช่วงกว้างระหว่างตัวเบาสุด-หนักสุด"
-    ),
+    metric         = tr$stat_metrics,
+    value          = c(n_wt, mean_wt, median_wt, sd_wt, cv_wt, min_wt, max_wt, range_wt),
+    unit           = tr$stat_units,
+    interpretation = stat_interp,
     stringsAsFactors = FALSE
   )
 
@@ -104,15 +92,15 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
       mean_pen  = mean(weight_kg),
       diff_barn = mean_pen - mean_wt,
       status    = ifelse(
-        diff_barn >= 3, "หนักกว่าเฉลี่ย (คัดจับก่อน)",
-        ifelse(diff_barn <= -3, "เบากว่าเฉลี่ย (ขุนต่อ)", "ใกล้เคียงค่าเฉลี่ย")
+        diff_barn >= 3, tr$pen_heavy,
+        ifelse(diff_barn <= -3, tr$pen_light, tr$pen_avg)
       ),
       .groups = "drop"
     ) |>
     dplyr::mutate(pen = as.character(pen))
 
   # ---------------------------------------------------------------------------
-  # ส่วนที่ 3: 3_พยากรณ์ช่วงน้ำหนัก (NORM.DIST)
+  # Part 3: Normal-distribution weight forecast & split marketing
   # ---------------------------------------------------------------------------
   h_par <- x@house
   bins_min <- c(0, seq(90, 140, by = 5))
@@ -126,12 +114,12 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
   prop_vals <- diff(c(0, cdf_vals))
 
   cut_plan <- ifelse(
-    bins_min >= h_par$cut1_threshold, "รอบที่ 1 (Cut 1)",
-    ifelse(bins_min >= h_par$cut2_threshold, "รอบที่ 2 (Cut 2)", "รอบปิดเล้า (Close-out)")
+    bins_min >= h_par$cut1_threshold, tr$cut1,
+    ifelse(bins_min >= h_par$cut2_threshold, tr$cut2, tr$closeout)
   )
   cut_note <- ifelse(
-    cut_plan == "รอบที่ 1 (Cut 1)", "พร้อมจับขายทันที",
-    ifelse(cut_plan == "รอบที่ 2 (Cut 2)", "จับขายในอีก 1-2 สัปดาห์", "เลี้ยงขุนต่อถึงปิดเล้า")
+    cut_plan == tr$cut1, tr$note_cut1,
+    ifelse(cut_plan == tr$cut2, tr$note_cut2, tr$note_cl)
   )
 
   weight_forecast <- data.frame(
@@ -146,7 +134,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
     stringsAsFactors = FALSE
   )
 
-  cut_order <- c("รอบที่ 1 (Cut 1)", "รอบที่ 2 (Cut 2)", "รอบปิดเล้า (Close-out)")
+  cut_order <- c(tr$cut1, tr$cut2, tr$closeout)
   split_plan <- weight_forecast |>
     dplyr::mutate(cut_plan = factor(cut_plan, levels = cut_order)) |>
     dplyr::group_by(cut_plan) |>
@@ -159,7 +147,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
     dplyr::mutate(cut_plan = as.character(cut_plan))
 
   split_total <- data.frame(
-    cut_plan   = "รวมทั้งโรงเรือน",
+    cut_plan   = tr$cut_total,
     n_pigs     = sum(split_plan$n_pigs),
     proportion = sum(split_plan$proportion),
     n_trucks   = sum(split_plan$n_trucks),
@@ -168,7 +156,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
   split_plan <- dplyr::bind_rows(split_plan, split_total)
 
   # ---------------------------------------------------------------------------
-  # ส่วนที่ 4: 4_MOFFC_ขายมีชีวิต_บาท
+  # Part 4: Farm-gate live-weight MOFFC
   # ---------------------------------------------------------------------------
   f_par <- x@finisher_farm
   live_moffc <- x@fcr_live |>
@@ -190,7 +178,7 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
       inc_facility_cost = days_added * f_par$facility_cost,
       inc_total_cost    = inc_feed_cost + inc_facility_cost,
       inc_moffc         = inc_revenue - inc_total_cost,
-      decision          = .moffc_decision(inc_moffc)
+      decision          = .moffc_decision(inc_moffc, tr)
     ) |>
     dplyr::select(-wt_diff)
 
@@ -202,27 +190,19 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
   )
 
   # ---------------------------------------------------------------------------
-  # ส่วนที่ 5: Dashboard_สรุปผล
+  # Part 5: Summary dashboard
   # ---------------------------------------------------------------------------
-  cut1_row <- split_plan[split_plan$cut_plan == "รอบที่ 1 (Cut 1)", ]
+  cut1_row <- split_plan[split_plan$cut_plan == tr$cut1, ]
   dashboard <- data.frame(
-    kpi = c(
-      "น้ำหนักส่งตลาดเหมาะสม (ระบบซาก)",
-      "น้ำหนักส่งตลาดเหมาะสม (ขายมีชีวิต)",
-      "น้ำหนักเฉลี่ยในโรงเรือน (Mean)",
-      "ส่วนเบี่ยงเบนมาตรฐาน (SD)",
-      "ความสม่ำเสมอของฝูง (CV%)",
-      "สุกรพร้อมจับรอบที่ 1 (Cut 1)",
-      "จำนวนเที่ยวรถรอบที่ 1"
-    ),
+    kpi = tr$kpi,
     value = c(
-      sprintf("%.0f กก.", carcass_opt$optimum_weight),
-      sprintf("%.0f กก.", live_opt$optimum_weight),
-      sprintf("%.2f กก.", mean_wt),
-      sprintf("%.2f กก.", sd_wt),
+      sprintf("%.0f %s", carcass_opt$optimum_weight, tr$u_kg),
+      sprintf("%.0f %s", live_opt$optimum_weight, tr$u_kg),
+      sprintf("%.2f %s", mean_wt, tr$u_kg),
+      sprintf("%.2f %s", sd_wt, tr$u_kg),
       sprintf("%.2f%% (%s)", cv_wt * 100, cv_status),
-      sprintf("%.1f ตัว (%.1f%%)", cut1_row$n_pigs, cut1_row$proportion * 100),
-      sprintf("%.1f เที่ยวรถ", cut1_row$n_trucks)
+      sprintf("%.1f %s (%.1f%%)", cut1_row$n_pigs, tr$u_pigs, cut1_row$proportion * 100),
+      sprintf("%.1f %s", cut1_row$n_trucks, tr$u_loads)
     ),
     stringsAsFactors = FALSE
   )
@@ -238,19 +218,22 @@ S7::method(analyze_market, PigMarketInput) <- function(x) {
     split_plan      = split_plan,
     live_moffc      = live_moffc,
     live_opt        = live_opt,
-    dashboard       = dashboard
+    dashboard       = dashboard,
+    lang            = lang
   )
 }
 
 S7::method(print, PigMarketAnalysis) <- function(x, ...) {
-  cat("=== แดชบอร์ดสรุปผลการวิเคราะห์การตลาดสุกรขุน (pigmarketR) ===\n")
+  tr <- .i18n(x@lang)
+  cat(tr$hdr_dash)
   print(x@dashboard, row.names = FALSE, right = FALSE)
   invisible(x)
 }
 
 S7::method(summary, PigMarketAnalysis) <- function(object, ...) {
+  tr <- .i18n(object@lang)
   print(object)
-  cat("\n--- แผนแบ่งรอบจับขาย (Split Marketing Plan) ---\n")
+  cat(tr$hdr_split)
   print(object@split_plan, row.names = FALSE)
   invisible(object)
 }
