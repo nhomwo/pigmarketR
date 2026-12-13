@@ -1,6 +1,7 @@
 Package: pigmarketR
 Type: Package
-Title: Swine Finishing Market Weight Optimization and Split Marketing Analysis
+Title: Swine Finishing Market Weight Optimization and Split Marketing
+        Analysis
 Version: 0.1.1
 Date: 2026-12-13
 Authors@R: c(
@@ -19,20 +20,10 @@ BugReports: https://github.com/nhomwo/pigmarketR/issues
 URL: https://github.com/nhomwo/pigmarketR
 Encoding: UTF-8
 RoxygenNote: 7.3.2
-Imports:
-    S7,
-    readxl,
-    dplyr,
-    tidyr,
-    ggplot2,
-    openxlsx,
-    scales,
-    stats,
-    graphics,
-    utils
-Suggests:
-    patchwork,
-    testthat (>= 3.0.0)
+Imports: S7, readxl, dplyr, tidyr, ggplot2, openxlsx, scales, stats,
+        graphics, utils
+Suggests: patchwork, testthat (>= 3.0.0)
 Config/testthat/edition: 3
 NeedsCompilation: no
-Packaged: 2026-12-13 09:57:06 UTC; N_Homwong
+Packaged: 2026-12-13 04:14:39 UTC; N_Homwong
+Depends: R (>= 4.1.0)
