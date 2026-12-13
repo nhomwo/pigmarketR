@@ -1,0 +1,175 @@
+#' @export
+run_sensitivity <- S7::new_generic("run_sensitivity", "x")
+
+#' @export
+plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
+
+S7::method(run_sensitivity, PigMarketInput) <- function(
+    x,
+    system = c("carcass", "live"),
+    feed_prices = NULL,
+    pig_prices  = NULL
+) {
+  system <- match.arg(system)
+
+  base_feed  <- if (system == "carcass") x@carcass$feed_price else x@finisher_farm$feed_price
+  base_price <- if (system == "carcass") x@carcass$carcass_base_price else x@finisher_farm$base_live_price
+
+  if (is.null(feed_prices)) {
+    feed_prices <- seq(base_feed - 2, base_feed + 2, by = 1)
+  }
+  if (is.null(pig_prices)) {
+    pig_prices <- seq(base_price - 10, base_price + 10, by = 5)
+  }
+
+  combos <- expand.grid(
+    pig_price  = pig_prices,
+    feed_price = feed_prices,
+    KEEP.OUT.ATTRS = FALSE,
+    stringsAsFactors = FALSE
+  )
+
+  results_list <- vector("list", nrow(combos))
+
+  for (i in seq_len(nrow(combos))) {
+    fp <- combos$feed_price[i]
+    pp <- combos$pig_price[i]
+
+    mod_input <- x
+    if (system == "carcass") {
+      car_list <- mod_input@carcass
+      car_list$feed_price         <- fp
+      car_list$carcass_base_price <- pp
+      mod_input@carcass <- car_list
+
+      res <- analyze_market(mod_input)
+      opt_wt    <- res@carcass_opt$optimum_weight
+      inc_moffc <- res@carcass_opt$inc_moffc
+      gross_val <- res@carcass_moffc$gross_value[res@carcass_moffc$live_wt == opt_wt]
+    } else {
+      fin_list <- mod_input@finisher_farm
+      fin_list$feed_price      <- fp
+      fin_list$base_live_price <- pp
+      mod_input@finisher_farm <- fin_list
+
+      res <- analyze_market(mod_input)
+      opt_wt    <- res@live_opt$optimum_weight
+      inc_moffc <- res@live_opt$inc_moffc
+      gross_val <- res@live_moffc$gross_revenue[res@live_moffc$live_wt == opt_wt]
+    }
+
+    results_list[[i]] <- data.frame(
+      pig_price      = pp,
+      feed_price     = fp,
+      optimum_weight = opt_wt,
+      inc_moffc      = inc_moffc,
+      gross_revenue  = gross_val,
+      is_baseline    = (abs(pp - base_price) < 1e-9) & (abs(fp - base_feed) < 1e-9),
+      stringsAsFactors = FALSE
+    )
+  }
+
+  grid_df <- dplyr::bind_rows(results_list)
+
+  opt_mat <- tidyr::pivot_wider(
+    grid_df[, c("pig_price", "feed_price", "optimum_weight")],
+    names_from   = feed_price,
+    values_from  = optimum_weight,
+    names_prefix = "feed_"
+  ) |>
+    as.data.frame()
+
+  PigSensitivityAnalysis(
+    system      = system,
+    base_feed   = base_feed,
+    base_price  = base_price,
+    grid_result = grid_df,
+    opt_matrix  = opt_mat
+  )
+}
+
+S7::method(run_sensitivity, PigMarketAnalysis) <- function(
+    x,
+    system = c("carcass", "live"),
+    feed_prices = NULL,
+    pig_prices  = NULL
+) {
+  run_sensitivity(
+    x@input,
+    system      = match.arg(system),
+    feed_prices = feed_prices,
+    pig_prices  = pig_prices
+  )
+}
+
+S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
+  sys_lbl <- if (x@system == "carcass") "ระบบซาก (บาท/กก.ซาก)" else "ระบบขายมีชีวิต (บาท/กก.)"
+  cat(sprintf("=== การวิเคราะห์ความไว: น้ำหนักส่งตลาดเหมาะสม (กก.) — %s ===\n", sys_lbl))
+  cat(sprintf("ค่าฐานปัจจุบัน: ราคาสุกร = %.2f | ราคาอาหาร = %.2f บาท/กก.\n\n",
+              x@base_price, x@base_feed))
+  print(x@opt_matrix, row.names = FALSE)
+  invisible(x)
+}
+
+S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family = "sans") {
+  df <- x@grid_result |>
+    dplyr::mutate(
+      feed_f = factor(sprintf("%.2f", feed_price), levels = sprintf("%.2f", sort(unique(feed_price)))),
+      pig_f  = factor(sprintf("%.0f", pig_price),  levels = sprintf("%.0f", sort(unique(pig_price)))),
+      label  = sprintf("%.0f กก.\n(%+.0f ฿)", optimum_weight, inc_moffc)
+    )
+
+  base_cell <- df[df$is_baseline, , drop = FALSE]
+  y_lab <- if (x@system == "carcass") "ราคาซากพื้นฐาน (บาท/กก.ซาก)" else "ราคาสุกรมีชีวิตฐาน (บาท/กก.)"
+  title_lbl <- if (x@system == "carcass") {
+    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายซาก"
+  } else {
+    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายสุกรมีชีวิต"
+  }
+
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = feed_f, y = pig_f, fill = optimum_weight)) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.8) +
+    ggplot2::geom_text(ggplot2::aes(label = label), size = 3.4, fontface = "bold", family = base_family) +
+    ggplot2::scale_fill_gradient(
+      low = "#FEE08B", high = "#1A9850",
+      name = "น้ำหนักเหมาะสม (กก.)"
+    ) +
+    ggplot2::labs(
+      title    = title_lbl,
+      subtitle = sprintf("กรอบสีดำ = ค่าฐานปัจจุบัน (ราคาสุกร %.0f บาท | อาหาร %.2f บาท/กก.) | ตัวเลขในวงเล็บคือ Inc. MOFFC",
+                         x@base_price, x@base_feed),
+      x = "ราคาอาหารระยะขุนปลาย (บาท/กก.)",
+      y = y_lab
+    ) +
+    .pig_theme(base_family) +
+    ggplot2::theme(legend.position = "right")
+
+  if (nrow(base_cell) > 0) {
+    p <- p + ggplot2::geom_tile(
+      data = base_cell,
+      color = "#111111", fill = NA, linewidth = 1.4
+    )
+  }
+  p
+}
+
+S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_family = "sans") {
+  wb <- openxlsx::createWorkbook()
+  hdr_style <- openxlsx::createStyle(
+    fontColour = "#FFFFFF", fgFill = "#1F4E78",
+    halign = "center", textDecoration = "bold"
+  )
+
+  openxlsx::addWorksheet(wb, "Sensitivity_Matrix")
+  openxlsx::writeData(wb, "Sensitivity_Matrix", x@opt_matrix, startRow = 2, headerStyle = hdr_style)
+
+  tmp_png <- tempfile(fileext = ".png")
+  ggplot2::ggsave(tmp_png, plot = plot_sensitivity(x, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  openxlsx::insertImage(wb, "Sensitivity_Matrix", tmp_png, startCol = 1, startRow = nrow(x@opt_matrix) + 5, width = 7.5, height = 4.8)
+
+  openxlsx::addWorksheet(wb, "Sensitivity_Detail")
+  openxlsx::writeData(wb, "Sensitivity_Detail", x@grid_result, startRow = 2, headerStyle = hdr_style)
+
+  openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
+  invisible(path)
+}

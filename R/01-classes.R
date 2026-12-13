@@ -1,0 +1,73 @@
+#' @export
+PigMarketInput <- S7::new_class(
+  "PigMarketInput",
+  properties = list(
+    live_weight  = S7::class_data.frame,
+    fcr_carcass  = S7::class_data.frame,
+    fcr_live     = S7::class_data.frame,
+    carcass      = S7::class_list,
+    premium_coef = S7::new_property(
+      S7::class_numeric,
+      default = c(a = -0.015, b = 3.6, c = -212.5)
+    ),
+    house         = S7::class_list,
+    finisher_farm = S7::class_list
+  ),
+  validator = function(self) {
+    if (nrow(self@live_weight) == 0) {
+      return("@live_weight ต้องมีข้อมูลอย่างน้อย 1 แถว")
+    }
+    if (!all(c("pen", "weight_kg") %in% names(self@live_weight))) {
+      return("@live_weight ต้องมีคอลัมน์ 'pen' และ 'weight_kg'")
+    }
+    if (any(self@live_weight$weight_kg <= 0, na.rm = TRUE)) {
+      return("น้ำหนักสุกรทุกตัวต้องมีค่ามากกว่า 0")
+    }
+    if (length(self@premium_coef) != 3) {
+      return("@premium_coef ต้องมีค่า 3 ตัว (a, b, c)")
+    }
+    if (self@house$total_pigs <= 0 || self@house$truck_capacity <= 0) {
+      return("จำนวนสุกรและความจุรถบรรทุกต้องมากกว่า 0")
+    }
+    NULL
+  }
+)
+
+#' @export
+PigMarketAnalysis <- S7::new_class(
+  "PigMarketAnalysis",
+  properties = list(
+    input           = PigMarketInput,
+    carcass_moffc   = S7::class_data.frame,
+    carcass_opt     = S7::class_list,
+    sampling_detail = S7::class_data.frame,
+    sampling_stats  = S7::class_data.frame,
+    pen_summary     = S7::class_data.frame,
+    weight_forecast = S7::class_data.frame,
+    split_plan      = S7::class_data.frame,
+    live_moffc      = S7::class_data.frame,
+    live_opt        = S7::class_list,
+    dashboard       = S7::class_data.frame
+  )
+)
+
+#' @export
+PigSensitivityAnalysis <- S7::new_class(
+  "PigSensitivityAnalysis",
+  properties = list(
+    system      = S7::class_character,
+    base_feed   = S7::class_numeric,
+    base_price  = S7::class_numeric,
+    grid_result = S7::class_data.frame,
+    opt_matrix  = S7::class_data.frame
+  ),
+  validator = function(self) {
+    if (!self@system %in% c("carcass", "live")) {
+      return("@system ต้องเป็น 'carcass' หรือ 'live'")
+    }
+    if (nrow(self@grid_result) == 0) {
+      return("@grid_result ต้องมีอย่างน้อย 1 แถว")
+    }
+    NULL
+  }
+)
