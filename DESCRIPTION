@@ -1,9 +1,7 @@
 Package: pigmarketR
-Type: Package
 Title: Swine Finishing Market Weight Optimization and Split Marketing
         Analysis
-Version: 0.1.1
-Date: 2026-12-13
+Version: 0.2.1
 Authors@R: c(
     person("Nitipong","Homwong", email="nitipong.h@ku.ac.th", role=c("aut","cre"),
 	comment=c(ORCID="0000-0002-3684-1026"))
@@ -13,8 +11,8 @@ Maintainer: Nitipong Homwong<nitipong.h@ku.ac.th>
 Description: Implements Margin Over Feed and Facility Cost (MOFFC) modeling for
     both carcass-based and live-weight swine marketing systems, 75-pig barn weight
     sampling statistics, normal-distribution split marketing forecasts, 2D
-    sensitivity analysis, ggplot2 visualizations, and Excel reporting using the
-    S7 object-oriented system.
+    sensitivity analysis (carcass base price, farm base live price, and feed price),
+    ggplot2 visualizations, and Excel reporting using the S7 object-oriented system.
 License: MIT + file LICENSE
 BugReports: https://github.com/nhomwo/pigmarketR/issues
 URL: https://github.com/nhomwo/pigmarketR
@@ -24,6 +22,6 @@ Imports: S7, readxl, dplyr, tidyr, ggplot2, openxlsx, scales, stats,
         graphics, utils
 Suggests: patchwork, testthat (>= 3.0.0)
 Config/testthat/edition: 3
+Packaged: 2026-12-13 05:21:02 UTC; N_Homwong
 NeedsCompilation: no
-Packaged: 2026-12-13 04:14:39 UTC; N_Homwong
 Depends: R (>= 4.1.0)

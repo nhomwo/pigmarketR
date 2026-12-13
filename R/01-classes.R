@@ -71,3 +71,25 @@ PigSensitivityAnalysis <- S7::new_class(
     NULL
   }
 )
+
+#' @export
+PigDualSensitivityAnalysis <- S7::new_class(
+  "PigDualSensitivityAnalysis",
+  properties = list(
+    carcass     = PigSensitivityAnalysis,
+    live        = PigSensitivityAnalysis,
+    feed_prices = S7::class_numeric
+  ),
+  validator = function(self) {
+    if (self@carcass@system != "carcass") {
+      return("@carcass ต้องเป็นผลการวิเคราะห์ของระบบ 'carcass'")
+    }
+    if (self@live@system != "live") {
+      return("@live ต้องเป็นผลการวิเคราะห์ของระบบ 'live'")
+    }
+    if (length(self@feed_prices) == 0 || any(self@feed_prices <= 0, na.rm = TRUE)) {
+      return("@feed_prices ต้องมีค่ามากกว่า 0")
+    }
+    NULL
+  }
+)

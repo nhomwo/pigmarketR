@@ -1,3 +1,16 @@
+.extract_param_col <- function(df, sheet_name) {
+  if (ncol(df) < 2) {
+    stop(sprintf("แท็บ '%s' มีจำนวนคอลัมน์น้อยกว่า 2 คอลัมน์", sheet_name), call. = FALSE)
+  }
+  for (j in 2:ncol(df)) {
+    vals <- suppressWarnings(as.numeric(df[[j]]))
+    if (any(!is.na(vals))) {
+      return(vals[!is.na(vals)])
+    }
+  }
+  stop(sprintf("ไม่พบคอลัมน์ค่าตัวเลขในแท็บ '%s'", sheet_name), call. = FALSE)
+}
+
 #' อ่านข้อมูลนำเข้าจากไฟล์ Excel ของฟาร์มสุกรขุน
 #' @param path เส้นทางไฟล์ input_การวิเคราะห์การตลาดสุกรขุน.xlsx
 #' @param premium_coef สัมประสิทธิ์กำลังสอง c(a, b, c) สำหรับคำนวณ Premium ระบบซาก
@@ -30,9 +43,9 @@ read_pig_input <- function(
   )
   fcr_carcass <- fcr_carcass[!is.na(fcr_carcass$live_wt), , drop = FALSE]
 
-  # 3. carcass (คอลัมน์ B แถว 2:7)
+  # 3. carcass
   car_raw <- readxl::read_excel(path, sheet = "carcass", col_names = FALSE, skip = 1)
-  car_vals <- as.numeric(car_raw[[2]])
+  car_vals <- .extract_param_col(car_raw, "carcass")
   carcass <- list(
     hot_carcass_wt     = car_vals[1],
     farm_live_wt       = car_vals[2],
@@ -42,9 +55,9 @@ read_pig_input <- function(
     facility_cost      = car_vals[6]
   )
 
-  # 4. house (คอลัมน์ B แถว 2:5)
+  # 4. house
   house_raw <- readxl::read_excel(path, sheet = "house", col_names = FALSE, skip = 1)
-  house_vals <- as.numeric(house_raw[[2]])
+  house_vals <- .extract_param_col(house_raw, "house")
   house <- list(
     total_pigs     = house_vals[1],
     cut1_threshold = house_vals[2],
@@ -52,9 +65,9 @@ read_pig_input <- function(
     truck_capacity = house_vals[4]
   )
 
-  # 5. finisher_farm (คอลัมน์ D แถว 2:8)
+  # 5. finisher_farm (รองรับทั้งโครงสร้าง 3 คอลัมน์ใหม่ และ 5 คอลัมน์เดิม)
   fin_raw <- readxl::read_excel(path, sheet = "finisher_farm", col_names = FALSE, skip = 1)
-  fin_vals <- as.numeric(fin_raw[[4]])
+  fin_vals <- .extract_param_col(fin_raw, "finisher_farm")
   finisher_farm <- list(
     base_live_price     = fin_vals[1],
     feed_price          = fin_vals[2],

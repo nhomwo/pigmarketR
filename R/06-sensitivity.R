@@ -4,22 +4,28 @@ run_sensitivity <- S7::new_generic("run_sensitivity", "x")
 #' @export
 plot_sensitivity <- S7::new_generic("plot_sensitivity", "x")
 
-S7::method(run_sensitivity, PigMarketInput) <- function(
-    x,
-    system = c("carcass", "live"),
-    feed_prices = NULL,
-    pig_prices  = NULL
-) {
-  system <- match.arg(system)
+.validate_positive_grid <- function(vec, arg_name) {
+  if (!is.numeric(vec) || length(vec) == 0 || any(is.na(vec)) || any(vec <= 0)) {
+    stop(sprintf("'%s' ต้องเป็นเวกเตอร์ตัวเลขที่มากกว่า 0 และไม่มีค่า NA", arg_name), call. = FALSE)
+  }
+  sort(unique(as.numeric(vec)))
+}
 
+.run_single_sensitivity <- function(x, system, feed_prices, pig_prices) {
   base_feed  <- if (system == "carcass") x@carcass$feed_price else x@finisher_farm$feed_price
   base_price <- if (system == "carcass") x@carcass$carcass_base_price else x@finisher_farm$base_live_price
 
   if (is.null(feed_prices)) {
     feed_prices <- seq(base_feed - 2, base_feed + 2, by = 1)
+  } else {
+    feed_prices <- .validate_positive_grid(feed_prices, "feed_prices")
   }
+
   if (is.null(pig_prices)) {
     pig_prices <- seq(base_price - 10, base_price + 10, by = 5)
+  } else {
+    arg_lbl <- if (system == "carcass") "carcass_base_prices" else "base_live_prices"
+    pig_prices <- .validate_positive_grid(pig_prices, arg_lbl)
   }
 
   combos <- expand.grid(
@@ -88,22 +94,78 @@ S7::method(run_sensitivity, PigMarketInput) <- function(
   )
 }
 
-S7::method(run_sensitivity, PigMarketAnalysis) <- function(
+S7::method(run_sensitivity, PigMarketInput) <- function(
     x,
-    system = c("carcass", "live"),
+    system = c("carcass", "live", "both"),
     feed_prices = NULL,
-    pig_prices  = NULL
+    carcass_base_prices = NULL,
+    base_live_prices = NULL,
+    pig_prices = NULL
 ) {
-  run_sensitivity(
-    x@input,
-    system      = match.arg(system),
+  system <- match.arg(system)
+
+  if (system == "both") {
+    sens_car <- .run_single_sensitivity(
+      x,
+      system      = "carcass",
+      feed_prices = feed_prices,
+      pig_prices  = carcass_base_prices
+    )
+    sens_live <- .run_single_sensitivity(
+      x,
+      system      = "live",
+      feed_prices = feed_prices,
+      pig_prices  = base_live_prices
+    )
+    used_feed <- sort(unique(sens_car@grid_result$feed_price))
+    return(PigDualSensitivityAnalysis(
+      carcass     = sens_car,
+      live        = sens_live,
+      feed_prices = used_feed
+    ))
+  }
+
+  selected_prices <- if (system == "carcass") {
+    if (!is.null(carcass_base_prices)) carcass_base_prices else pig_prices
+  } else {
+    if (!is.null(base_live_prices)) base_live_prices else pig_prices
+  }
+
+  .run_single_sensitivity(
+    x,
+    system      = system,
     feed_prices = feed_prices,
-    pig_prices  = pig_prices
+    pig_prices  = selected_prices
   )
 }
 
+S7::method(run_sensitivity, PigMarketAnalysis) <- function(
+    x,
+    system = c("carcass", "live", "both"),
+    feed_prices = NULL,
+    carcass_base_prices = NULL,
+    base_live_prices = NULL,
+    pig_prices = NULL
+) {
+  run_sensitivity(
+    x@input,
+    system              = match.arg(system),
+    feed_prices         = feed_prices,
+    carcass_base_prices = carcass_base_prices,
+    base_live_prices    = base_live_prices,
+    pig_prices          = pig_prices
+  )
+}
+
+# -----------------------------------------------------------------------------
+# print methods
+# -----------------------------------------------------------------------------
 S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
-  sys_lbl <- if (x@system == "carcass") "ระบบซาก (บาท/กก.ซาก)" else "ระบบขายมีชีวิต (บาท/กก.)"
+  sys_lbl <- if (x@system == "carcass") {
+    "ระบบซาก — ราคาซากพื้นฐาน (Carcass Base Price: บาท/กก.ซาก)"
+  } else {
+    "ระบบขายมีชีวิตหน้าฟาร์ม — ราคาสุกรมีชีวิตฐาน (ช่วงน้ำหนักเป้าหมาย: บาท/กก.)"
+  }
   cat(sprintf("=== การวิเคราะห์ความไว: น้ำหนักส่งตลาดเหมาะสม (กก.) — %s ===\n", sys_lbl))
   cat(sprintf("ค่าฐานปัจจุบัน: ราคาสุกร = %.2f | ราคาอาหาร = %.2f บาท/กก.\n\n",
               x@base_price, x@base_feed))
@@ -111,6 +173,16 @@ S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
   invisible(x)
 }
 
+S7::method(print, PigDualSensitivityAnalysis) <- function(x, ...) {
+  print(x@carcass)
+  cat("\n")
+  print(x@live)
+  invisible(x)
+}
+
+# -----------------------------------------------------------------------------
+# plot_sensitivity methods
+# -----------------------------------------------------------------------------
 S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family = "sans") {
   df <- x@grid_result |>
     dplyr::mutate(
@@ -120,11 +192,15 @@ S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family 
     )
 
   base_cell <- df[df$is_baseline, , drop = FALSE]
-  y_lab <- if (x@system == "carcass") "ราคาซากพื้นฐาน (บาท/กก.ซาก)" else "ราคาสุกรมีชีวิตฐาน (บาท/กก.)"
+  y_lab <- if (x@system == "carcass") {
+    "ราคาซากพื้นฐาน (Carcass Base Price: บาท/กก.ซาก)"
+  } else {
+    "ราคาสุกรมีชีวิตหน้าฟาร์มฐาน (ช่วงน้ำหนักเป้าหมาย: บาท/กก.)"
+  }
   title_lbl <- if (x@system == "carcass") {
     "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายซาก"
   } else {
-    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายสุกรมีชีวิต"
+    "การวิเคราะห์ความไว (Sensitivity Heatmap) — ระบบขายสุกรมีชีวิตหน้าฟาร์ม"
   }
 
   p <- ggplot2::ggplot(df, ggplot2::aes(x = feed_f, y = pig_f, fill = optimum_weight)) +
@@ -153,6 +229,19 @@ S7::method(plot_sensitivity, PigSensitivityAnalysis) <- function(x, base_family 
   p
 }
 
+S7::method(plot_sensitivity, PigDualSensitivityAnalysis) <- function(x, base_family = "sans") {
+  p_car  <- plot_sensitivity(x@carcass, base_family = base_family)
+  p_live <- plot_sensitivity(x@live, base_family = base_family)
+  if (requireNamespace("patchwork", quietly = TRUE)) {
+    patchwork::wrap_plots(p_car, p_live, ncol = 1)
+  } else {
+    list(carcass = p_car, live = p_live)
+  }
+}
+
+# -----------------------------------------------------------------------------
+# export_excel methods
+# -----------------------------------------------------------------------------
 S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_family = "sans") {
   wb <- openxlsx::createWorkbook()
   hdr_style <- openxlsx::createStyle(
@@ -169,6 +258,37 @@ S7::method(export_excel, PigSensitivityAnalysis) <- function(x, path, base_famil
 
   openxlsx::addWorksheet(wb, "Sensitivity_Detail")
   openxlsx::writeData(wb, "Sensitivity_Detail", x@grid_result, startRow = 2, headerStyle = hdr_style)
+
+  openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
+  invisible(path)
+}
+
+S7::method(export_excel, PigDualSensitivityAnalysis) <- function(x, path, base_family = "sans") {
+  wb <- openxlsx::createWorkbook()
+  hdr_style <- openxlsx::createStyle(
+    fontColour = "#FFFFFF", fgFill = "#1F4E78",
+    halign = "center", textDecoration = "bold"
+  )
+
+  # 1-2. Carcass sheets
+  openxlsx::addWorksheet(wb, "Carcass_Matrix")
+  openxlsx::writeData(wb, "Carcass_Matrix", x@carcass@opt_matrix, startRow = 2, headerStyle = hdr_style)
+  tmp_car <- tempfile(fileext = ".png")
+  ggplot2::ggsave(tmp_car, plot = plot_sensitivity(x@carcass, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  openxlsx::insertImage(wb, "Carcass_Matrix", tmp_car, startCol = 1, startRow = nrow(x@carcass@opt_matrix) + 5, width = 7.5, height = 4.8)
+
+  openxlsx::addWorksheet(wb, "Carcass_Detail")
+  openxlsx::writeData(wb, "Carcass_Detail", x@carcass@grid_result, startRow = 2, headerStyle = hdr_style)
+
+  # 3-4. Live sheets
+  openxlsx::addWorksheet(wb, "Live_Matrix")
+  openxlsx::writeData(wb, "Live_Matrix", x@live@opt_matrix, startRow = 2, headerStyle = hdr_style)
+  tmp_live <- tempfile(fileext = ".png")
+  ggplot2::ggsave(tmp_live, plot = plot_sensitivity(x@live, base_family), width = 7.5, height = 4.8, dpi = 150, bg = "white")
+  openxlsx::insertImage(wb, "Live_Matrix", tmp_live, startCol = 1, startRow = nrow(x@live@opt_matrix) + 5, width = 7.5, height = 4.8)
+
+  openxlsx::addWorksheet(wb, "Live_Detail")
+  openxlsx::writeData(wb, "Live_Detail", x@live@grid_result, startRow = 2, headerStyle = hdr_style)
 
   openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
   invisible(path)

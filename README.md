@@ -5,7 +5,7 @@ R Package ที่พัฒนาด้วยระบบ OOP สมัยใ�
 ## การติดตั้ง
 
 ```r
-install.packages("pigmarketR_0.1.1.tar.gz", repos = NULL, type = "source")
+install.packages("pigmarketR-v4.tar.gz", repos = NULL, type = "source")
 ```
 
 ## ตัวอย่างการใช้งาน (ใช้ไฟล์ตัวอย่างใน `inst/extdata/`)
