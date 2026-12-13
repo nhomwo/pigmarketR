@@ -1,10 +1,10 @@
 citHeader("To cite pigmarketR in publications use:")
 
 bibentry(
-  bibtype  = "Manual",
-  title    = "pigmarketR: Swine Finishing Market Weight Optimization and Split Marketing Analysis",
-  author   = person("Nitipong", "Homwong"),
-  year     = "2026",
-  note     = "R package version 0.2.1",
-  url	   = "https://github.com/nhomwo/pigmarketR"
+  bibtype = "Manual",
+  title   = "pigmarketR: Swine Finishing Market Weight Optimization and Split Marketing Analysis",
+  author  = person(given = "N.", family = "Homwong"),
+  year    = "2026",
+  note    = "R package version 0.2.1",
+  url     = "https://github.com/nhomwo/pigmarketR"
 )
