@@ -1,6 +1,34 @@
+#' Set or get default output language for pigmarketR
+#' @param lang One of "auto", "th", or "en". Use "en" to force English for all results and plots.
+#' @export
+set_pigmarket_lang <- function(lang = c("auto", "th", "en")) {
+  lang <- match.arg(lang)
+  if (lang == "auto") {
+    options(pigmarketR.lang = NULL)
+  } else {
+    options(pigmarketR.lang = lang)
+  }
+  invisible(lang)
+}
+
+#' @rdname set_pigmarket_lang
+#' @export
+get_pigmarket_lang <- function() {
+  opt <- getOption("pigmarketR.lang", default = NULL)
+  if (is.null(opt)) return("auto")
+  tolower(as.character(opt)[1])
+}
+
 # Normalize and validate language argument ("th" or "en")
 .resolve_lang <- function(lang = NULL, fallback = "th") {
-  if (is.null(lang)) lang <- fallback
+  if (is.null(lang)) {
+    opt <- getOption("pigmarketR.lang", default = NULL)
+    if (!is.null(opt) && tolower(as.character(opt)[1]) %in% c("th", "en")) {
+      lang <- opt
+    } else {
+      lang <- fallback
+    }
+  }
   lang <- tolower(as.character(lang)[1])
   if (!lang %in% c("th", "en")) {
     stop("`lang` must be either 'th' or 'en'.", call. = FALSE)
@@ -8,13 +36,32 @@
   lang
 }
 
-# Detect Thai Unicode characters in a data.frame to auto-select "th" vs "en"
+# Locale-safe Thai language detector using Unicode codepoints.
+# Checks Thai letters (U+0E01-U+0E3A, U+0E40-U+0E5B) and intentionally excludes
+# the Baht currency symbol U+0E3F so English workbooks with "฿" stay "en".
 .detect_lang_from_df <- function(df) {
-  txt <- paste(
-    c(names(df), unlist(lapply(df, as.character), use.names = FALSE)),
-    collapse = " "
-  )
-  if (grepl("[\u0E00-\u0E7F]", txt)) "th" else "en"
+  dfs <- if (is.data.frame(df)) list(df) else df
+  pieces <- unlist(lapply(dfs, function(d) {
+    c(names(d), unlist(lapply(d, as.character), use.names = FALSE))
+  }), use.names = FALSE)
+  pieces <- pieces[!is.na(pieces)]
+  if (length(pieces) == 0) return("en")
+  txt <- enc2utf8(paste(pieces, collapse = " "))
+  cps <- utf8ToInt(txt)
+  is_thai_letter <- (cps >= 0x0E01L & cps <= 0x0E3AL) | (cps >= 0x0E40L & cps <= 0x0E5BL)
+  if (sum(is_thai_letter) >= 3L) "th" else "en"
+}
+
+# Translate standard pen labels between Thai ("คอกที่ N") and English ("Pen N")
+.normalize_pen_labels <- function(pen, lang = "th") {
+  pen <- as.character(pen)
+  if (lang == "en") {
+    pen <- sub("^\\s*\u0E04\u0E2D\u0E01\u0E17\u0E35\u0E48\\s*", "Pen ", pen)
+    pen <- sub("^\\s*\u0E04\u0E2D\u0E01\\s*", "Pen ", pen)
+  } else {
+    pen <- sub("^\\s*[Pp]en\\s*", "\u0E04\u0E2D\u0E01\u0E17\u0E35\u0E48 ", pen)
+  }
+  pen
 }
 
 # Bilingual label dictionary for Thai ("th") and English ("en")

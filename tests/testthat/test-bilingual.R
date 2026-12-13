@@ -68,3 +68,26 @@ test_that("On-the-fly lang override works across analyze_market, plots, sensitiv
   # Invalid language rejected
   expect_error(analyze_market(inp_th, lang = "fr"))
 })
+
+test_that("English mode translates Thai pen labels and excludes Baht symbol from Thai detection", {
+  th_path <- system.file("extdata", "sample_pig_input.xlsx", package = "pigmarketR")
+  skip_if(th_path == "", "sample_pig_input.xlsx not found")
+
+  # Force English on Thai workbook: pen labels, dashboard, and plots must have zero Thai letters
+  inp <- read_pig_input(th_path, lang = "en")
+  res <- analyze_market(inp)
+  expect_true(all(grepl("^Pen ", res@pen_summary$pen)))
+  expect_false(any(grepl("[\u0E01-\u0E3A\u0E40-\u0E5B]", res@dashboard$kpi)))
+  expect_false(any(grepl("[\u0E01-\u0E3A\u0E40-\u0E5B]", res@dashboard$value)))
+
+  p_pen <- plot_pen_weights(res)
+  expect_s3_class(p_pen, "ggplot")
+  expect_false(grepl("[\u0E01-\u0E3A\u0E40-\u0E5B]", p_pen$labels$title))
+
+  # Global language helper
+  on.exit(set_pigmarket_lang("auto"), add = TRUE)
+  set_pigmarket_lang("en")
+  expect_equal(get_pigmarket_lang(), "en")
+  inp_global <- read_pig_input(th_path)
+  expect_equal(inp_global@lang, "en")
+})

@@ -170,8 +170,9 @@ S7::method(run_sensitivity, PigMarketAnalysis) <- function(
 # -----------------------------------------------------------------------------
 # print methods
 # -----------------------------------------------------------------------------
-S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
-  tr <- .i18n(x@lang)
+S7::method(print, PigSensitivityAnalysis) <- function(x, lang = NULL, ...) {
+  target_lang <- .resolve_lang(lang, x@lang)
+  tr <- .i18n(target_lang)
   sys_lbl <- if (x@system == "carcass") tr$sens_car_sys else tr$sens_live_sys
   cat(sprintf(tr$sens_print_hdr, sys_lbl))
   cat(sprintf(tr$sens_print_sub, x@base_price, x@base_feed))
@@ -179,11 +180,20 @@ S7::method(print, PigSensitivityAnalysis) <- function(x, ...) {
   invisible(x)
 }
 
-S7::method(print, PigDualSensitivityAnalysis) <- function(x, ...) {
-  print(x@carcass)
+S7::method(print, PigDualSensitivityAnalysis) <- function(x, lang = NULL, ...) {
+  target_lang <- .resolve_lang(lang, x@lang)
+  print(x@carcass, lang = target_lang)
   cat("\n")
-  print(x@live)
+  print(x@live, lang = target_lang)
   invisible(x)
+}
+
+S7::method(plot, PigSensitivityAnalysis) <- function(x, base_family = "sans", lang = NULL, ...) {
+  plot_sensitivity(x, base_family = base_family, lang = lang)
+}
+
+S7::method(plot, PigDualSensitivityAnalysis) <- function(x, base_family = "sans", lang = NULL, ...) {
+  plot_sensitivity(x, base_family = base_family, lang = lang)
 }
 
 # -----------------------------------------------------------------------------

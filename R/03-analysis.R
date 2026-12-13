@@ -70,7 +70,10 @@ S7::method(analyze_market, PigMarketInput) <- function(x, lang = NULL) {
   }
 
   sampling_detail <- x@live_weight |>
-    dplyr::mutate(diff_from_mean = weight_kg - mean_wt)
+    dplyr::mutate(
+      pen = .normalize_pen_labels(pen, lang),
+      diff_from_mean = weight_kg - mean_wt
+    )
 
   stat_interp <- tr$stat_interp
   stat_interp[5] <- cv_status
@@ -223,16 +226,24 @@ S7::method(analyze_market, PigMarketInput) <- function(x, lang = NULL) {
   )
 }
 
-S7::method(print, PigMarketAnalysis) <- function(x, ...) {
-  tr <- .i18n(x@lang)
+S7::method(print, PigMarketAnalysis) <- function(x, lang = NULL, ...) {
+  target_lang <- .resolve_lang(lang, x@lang)
+  if (target_lang != x@lang) {
+    x <- analyze_market(x@input, lang = target_lang)
+  }
+  tr <- .i18n(target_lang)
   cat(tr$hdr_dash)
   print(x@dashboard, row.names = FALSE, right = FALSE)
   invisible(x)
 }
 
-S7::method(summary, PigMarketAnalysis) <- function(object, ...) {
-  tr <- .i18n(object@lang)
-  print(object)
+S7::method(summary, PigMarketAnalysis) <- function(object, lang = NULL, ...) {
+  target_lang <- .resolve_lang(lang, object@lang)
+  if (target_lang != object@lang) {
+    object <- analyze_market(object@input, lang = target_lang)
+  }
+  tr <- .i18n(target_lang)
+  print(object, lang = target_lang)
   cat(tr$hdr_split)
   print(object@split_plan, row.names = FALSE)
   invisible(object)

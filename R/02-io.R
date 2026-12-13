@@ -112,7 +112,16 @@ read_pig_input <- function(
     underweight_penalty = if (length(fin_vals) >= 8) fin_vals[8] else 2
   )
 
-  detected_lang <- if (lang == "auto") .detect_lang_from_df(car_raw) else lang
+  detected_lang <- if (lang == "auto") {
+    opt_lang <- getOption("pigmarketR.lang", default = NULL)
+    if (!is.null(opt_lang) && tolower(as.character(opt_lang)[1]) %in% c("th", "en")) {
+      tolower(as.character(opt_lang)[1])
+    } else {
+      .detect_lang_from_df(list(car_raw, house_raw, fin_raw, lw_raw))
+    }
+  } else {
+    lang
+  }
 
   PigMarketInput(
     live_weight   = live_weight,
