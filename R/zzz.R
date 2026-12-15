@@ -1,5 +1,16 @@
 .onLoad <- function(libname, pkgname) {
   S7::methods_register()
+   op <- options()
+   op.dplyr <- list(
+      dplyr.show_progress = TRUE
+   )
+   toset <- !(names(op.dplyr) %in% names(op))
+   if (any(toset)) options(op.dplyr[toset])
+   invisible()
+}
+
+.onAttach <- function(libname, pkgname) {
+   packageStartupMessage("Welcome to my pigmarketR package version 0.3.1")
 }
 
 utils::globalVariables(c(
