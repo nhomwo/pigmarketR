@@ -11,9 +11,9 @@
 
 
 .onAttach <- function(libname, pkgname) {
-   packageStartupMessage("Welcome to my pigmarketR package version 0.3.1\n
-                               Department of Animal Science\n
-                          Faculty of Agriculture at Kamphaeng Saen\n
+   packageStartupMessage("Welcome to my pigmarketR package version 0.3.1/n
+                               Department of Animal Science/n
+                          Faculty of Agriculture at Kamphaeng Saen/n
                                   Kasetsart University")
 }
 
