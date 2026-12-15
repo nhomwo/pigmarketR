@@ -6,7 +6,7 @@ An **S7** object-oriented R package for finishing swine market weight optimizati
 
 ```r
 # Install from source archive
-install.packages("pigmarketR-v5.tar.gz", repos = NULL, type = "source")
+install.packages("pigmarketR_0.3.1.tar.gz", repos = NULL, type = "source")
 
 # Or install directly from GitHub
 pak::pak("nhomwo/pigmarketR")
